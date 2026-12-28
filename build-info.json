@@ -1,9 +1,9 @@
 {
   "schema": "pmi.pwa.build-info.v1",
-  "appVersion": "V031",
-  "buildId": "pmi-navigator-v031-20261112",
-  "releasedAt": "2026-11-12",
+  "appVersion": "V032",
+  "buildId": "pmi-navigator-v032-20261228",
+  "releasedAt": "2026-12-28",
   "publicAssetsOnly": true,
   "knowledgeIncluded": false,
-  "source": "PWA code package V031"
+  "source": "PWA code package V032"
 }

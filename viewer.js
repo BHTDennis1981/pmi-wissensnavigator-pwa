@@ -2,7 +2,7 @@
 'use strict';
 /* PMI Wissensnavigator V011: purely local, read-only, offline. Untrusted content is escaped. */
 (function(){
-const APP_VERSION='V031';
+const APP_VERSION='V032';
 const $=id=>document.getElementById(id), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let bundle=null,faqMap=new Map(),nodeMap=new Map(),edgeMap=new Map(),anns={},qas=new Map(),evidence=new Map(),derived=new Map(),network=null,graphLastHash='';
 let syncPending=null, syncLastReport=null, syncLastAcceptedBundle=null;
@@ -275,15 +275,19 @@ function graphNodeColor(n,highlight,dim){return highlight?'#0e9e9a':dim?'#e5eaed
 /* V025: Graph-Gruppen nutzen ausschließlich vorhandene VV4 templateRef.key. Keine erfundene Domänenzuordnung. */
 function graphTypeTitle(key){const names={'technical.ui':'Oberflächen','technical.module':'Module','technical.logic':'Programmlogik','technical.interface':'Schnittstellen','technical.file':'Dateien','technical.database':'Datenbanken','technical.storage':'Datenspeicher','technical.profile':'Profile','technical.runtime':'Laufzeit','technical.context':'Technische Kontexte','context.document':'Dokumente','context.system':'System','context.domain':'Fachkontext','documentation.faq':'FAQ-Anker'};return Object.prototype.hasOwnProperty.call(names,key)?names[key]:key;}
 /* V025: Prozess-Lanes sind HEURISTISCHE Sicht aus vorhandenen FAQ-Kürzeln, keine Runtimebeobachtung. */
-function processLaneForStep(step){const areas=new Set();for(const id of step.faqRefs||[]){const match=/^FAQ-(BGX|ARB|OXB)-/.exec(String(id));if(match)areas.add({BGX:'Baugruppengenerator',ARB:'Arbeitsvorrat / BHT',OXB:'Oxaion / Bridge'}[match[1]])}return areas.size===1?[...areas][0]:areas.size>1?'Bereichsübergreifend':'Nicht zugeordnet';}
+function processLaneForStep(step){
+ const areas=new Set(),labels=menuData?.laneLabels||{};
+ for(const id of step.faqRefs||[]){const cat=faqMap.get(id)?.category;if(cat)areas.add(Object.hasOwn(labels,cat)?String(labels[cat]):String(cat))}
+ return areas.size===1?[...areas][0]:areas.size>1?'Bereichsübergreifend':'Nicht zugeordnet';
+}
 function renderProcessSwimlanes(el,msg){
  const p=menuData?.processes?.find(x=>x.processId===S.graphProcessId);
  if(!p){msg.textContent='Bitte zuerst das private Menü-/Prozessregister importieren.';el.innerHTML='<div class="empty">Noch keine Teilprozesse geladen.</div>';el.classList.remove('hidden');return}
  const steps=p.steps||[],byLane=new Map();steps.forEach((s,i)=>{const lane=processLaneForStep(s);if(!byLane.has(lane))byLane.set(lane,[]);byLane.get(lane).push({step:s,index:i})});
- const order=['Baugruppengenerator','Arbeitsvorrat / BHT','Oxaion / Bridge','Bereichsübergreifend','Nicht zugeordnet'];
+ const order=[...byLane.keys()];
  const lanes=order.filter(k=>byLane.has(k));
  // DOM-Aufbau nur mit textContent: importierte Prozessdaten werden niemals als HTML interpretiert.
- const intro=document.createElement('div');intro.className='lane-notice';intro.textContent='Redaktionelle Schrittfolge. Programmspuren aus FAQ-Kennungen abgeleitet; keine bestätigte Laufzeit-, Rollen- oder Ende-zu-Ende-Prüfung.';el.appendChild(intro);
+ const intro=document.createElement('div');intro.className='lane-notice';intro.textContent='Redaktionelle Schrittfolge. Fachbereiche aus FAQ-Kategorien abgeleitet; keine bestätigte Laufzeit-, Rollen- oder Ende-zu-Ende-Prüfung.';el.appendChild(intro);
  const scroll=document.createElement('div');scroll.className='lane-scroll';scroll.tabIndex=0;scroll.setAttribute('aria-label','Horizontale Schrittfolge: nach rechts wischen oder scrollen');
  const table=document.createElement('div');table.className='lane-grid';table.style.setProperty('--step-count',String(steps.length));
  const corner=document.createElement('div');corner.className='lane-corner';corner.textContent='Programmbezug / Schritt';table.appendChild(corner);
@@ -421,7 +425,7 @@ function renderDecisionInspector(info,p){
  const host=$('graphDecisionDetail');if(!host)return;host.replaceChildren();host.classList.remove('hidden');
  const add=(tag,text,cls)=>{const el=document.createElement(tag);if(cls)el.className=cls;el.textContent=String(text??'');host.appendChild(el);return el};
  const decisions=p.processDepthV026?.decisionNodes||[];const d=decisions.find(x=>x.decisionId===info?.decisionId);
- if(!d){add('strong','Entscheidung auswählen, um Bedingung, Folgen und Belege zu sehen.');add('p','Die Grafik zeigt dokumentierte Prüfpfade aus BUETER_ERP ZIP1824; sie führt keine ERP-Aktionen aus.','decision-note');return}
+ if(!d){add('strong','Entscheidung auswählen, um Bedingung, Folgen und Belege zu sehen.');add('p','Die Grafik zeigt dokumentierte Prüfpfade aus der jeweiligen Fachquelle; sie führt keine ERP-Aktionen aus.','decision-note');return}
  add('strong',d.title,'decision-title');const kind=decisionKind(d);add('p','Art: '+kind.label+' · '+(d.decisionSemanticsV028?.independenceGroup?'Gruppe: '+d.decisionSemanticsV028.independenceGroup:'ohne Gruppenschlüssel'));if(d.decisionSemanticsV028?.notes)add('p','Einordnung: '+d.decisionSemanticsV028.notes,'decision-note');add('p','Bedingung: '+d.condition);add('p','Status: '+d.proofStatus+' · keine End-to-End-Freigabe','decision-note');
  const paths=info?.type==='path'?[d.paths[info.pathIndex]]:d.paths;
  for(const path of paths.filter(Boolean)){
@@ -432,7 +436,7 @@ function renderDecisionInspector(info,p){
   host.appendChild(item)
  }
  add('p',kind.label==='Unabhängige Prüfachse'?'Die Prüfachse ist unabhängig von anderen Kriterien; ihre Ergebnisse sind keine gegenseitig ausschließenden Gesamtprozesspfade.':'Die Reihenfolge und Freigabebedingungen gelten ausschließlich im dokumentierten Quellkontext.','decision-note');
- add('p','Primärbelege: '+(d.sourceRefs||[]).join(', ')+'. Bei neuer BUETER_ERP-Version erneut prüfen.','decision-note');
+ add('p','Primärbelege: '+(d.sourceRefs||[]).join(', ')+'. Bei neuer Quellversion erneut prüfen.','decision-note');
  if(mobile())host.scrollIntoView({block:'nearest',behavior:'smooth'});
 }
 function graphSelectNode(id,navMap){
@@ -508,7 +512,7 @@ async function pwaReadExtension(){let db=await pwaDb();try{return await new Prom
 async function pwaStoreExtension(next){try{let db=await pwaDb();try{await new Promise((resolve,reject)=>{let t=db.transaction(PWA_EXT_STORE,'readwrite');t.objectStore(PWA_EXT_STORE).put(next,'active');t.oncomplete=resolve;t.onerror=()=>reject(t.error);t.onabort=()=>reject(t.error)})}finally{db.close()}}catch(e){console.warn('Menü-/Prozessdaten konnten nicht gespeichert werden',e);toast('Speichern fehlgeschlagen: Bitte Gesamtsicherung exportieren.')}}
 async function pwaStorePair(core,ext){try{let db=await pwaDb();try{await new Promise((resolve,reject)=>{let t=db.transaction([PWA_STORE,PWA_EXT_STORE],'readwrite');t.objectStore(PWA_STORE).put(core,'active');t.objectStore(PWA_EXT_STORE).put(ext,'active');t.oncomplete=resolve;t.onerror=()=>reject(t.error);t.onabort=()=>reject(t.error)})}finally{db.close()}}catch(e){console.warn('Gesamtdaten konnten nicht gespeichert werden',e);toast('Speichern fehlgeschlagen: Bitte Gesamtsicherung exportieren.')}}
 function extensionCompatible(e,b){return !!e&&!!b&&e.sourceArchiveSha256===b.manifest?.sourceArchiveSha256&&e.compatibleDocumentKey===b.faqIndex?.workingSourceDocumentKey;}
-function validateExtension(e,b){
+function validateExtension(e,b){if(e&&b)validateNetwork(e,b);
  if(!e||e.schema!=='pmi.wissensnavigator.extensions.v1'||!Array.isArray(e.menus)||!Array.isArray(e.processes))throw Error('Ungültiges Menü-/Prozessdaten-Schema.');
  if(!extensionCompatible(e,b))throw Error('Quellversion oder VV4-Dokumentidentität passen nicht zum Viewer-Datenbestand.');
  if(e.menus.length>10000||e.processes.length>2000)throw Error('Register überschreitet die Sicherheitsgrenze.');
@@ -525,12 +529,12 @@ function validateExtension(e,b){
   }
   if(total>500)throw Error('Zu viele Prüfpfade: '+p.processId);
  }
- // V031: optionale redaktionelle Gesamtprozessfamilien mit nur gültigen Teilprozessreferenzen.
+ // V032: optionale redaktionelle Gesamtprozessfamilien mit nur gültigen Teilprozessreferenzen.
  if(e.processFamiliesV030!==undefined){if(!Array.isArray(e.processFamiliesV030)||e.processFamiliesV030.length>100)throw Error('Ungültige Gesamtprozessfamilien.');const famids=new Set();for(const f of e.processFamiliesV030){if(!f||typeof f.processFamilyId!=='string'||!f.processFamilyId||famids.has(f.processFamilyId)||typeof f.title!=='string'||!Array.isArray(f.processRefs)||!Array.isArray(f.links)||f.processRefs.length>100||f.links.length>200)throw Error('Ungültige Gesamtprozessdefinition.');famids.add(f.processFamilyId);const rset=new Set();for(const r of f.processRefs){if(!pids.has(r)||rset.has(r))throw Error('Unbekannter oder doppelter Gesamtprozess-Teilprozess: '+r);rset.add(r)}for(const link of f.links){if(!rset.has(link.fromProcess)||!rset.has(link.toProcess)||typeof link.relation!=='string'||typeof link.proof!=='string')throw Error('Ungültige Gesamtprozess-Verbindung.')}}}
  for(const a of e.menus)for(const ref of a.processStepRefs){if(typeof ref!=='string'||!e.processes.some(p=>p.steps.some(s=>ref===p.processId+'/'+s.stepId)))throw Error('Menü enthält ungültige Prozessreferenz: '+ref)}
  return true;
 }
-function activateExtension(ext){validateExtension(ext,bundle);menuData=ext;S.menuAction=ext.menus[0]?.actionKey||null;S.processId=ext.processes[0]?.processId||null;S.menuGroup='all';S.processListLevel=processFamilies().length?'families':'parts';S.familyId=processFamilies()[0]?.processFamilyId||null;S.graphFamilyId=S.familyId;const tag=$('sourceTag');if(tag)tag.textContent=(bundle?.manifest?.sourceZip||'ZIP1824')+' · FAQs '+(bundle?.manifest?.knowledgeVersion||'?')+' / Prozesse '+(ext.knowledgeVersion||'?');renderVersionLabels();}
+function activateExtension(ext){validateExtension(ext,bundle);menuData=ext;S.menuAction=ext.menus[0]?.actionKey||null;S.processId=ext.processes[0]?.processId||null;S.menuGroup='all';S.processListLevel=processFamilies().length?'families':'parts';S.familyId=processFamilies()[0]?.processFamilyId||null;S.graphFamilyId=S.familyId;const tag=$('sourceTag');if(tag)tag.textContent=(bundle?.manifest?.sourceZip||'lokalem Import')+' · FAQs '+(bundle?.manifest?.knowledgeVersion||'?')+' / Prozesse '+(ext.knowledgeVersion||'?');renderVersionLabels();}
 function exportFullBackup(){if(!bundle)return;const b={schema:'pmi.wissensnavigator.full-backup.v023',createdAt:new Date().toISOString(),coreBundle:bundle,extension:menuData};if(!menuData){toast('Keine Menü-/Prozessdaten geladen; nur FAQ-Daten vorhanden.');textDownload(JSON.stringify(bundle,null,2),'PMI_VIEWER_FAQ_BACKUP.json','application/json;charset=utf-8');return}textDownload(JSON.stringify(b,null,2),'PMI_WISSENSNAVIGATOR_GESAMTBACKUP_V027.json','application/json;charset=utf-8');toast('Gesamtsicherung mit FAQs, Graph und Menü-/Prozessregistern exportiert.');}
 function chooseMenu(k){if(!menuData?.menus.some(a=>a.actionKey===k))return;S.menuAction=k;S.view='menus';S.mobilePanel='detail';renderAll();}
 function chooseProcess(k){if(!menuData?.processes.some(p=>p.processId===k))return;S.processId=k;S.processListLevel='parts';S.view='processes';S.mobilePanel='detail';renderAll();}
@@ -618,6 +622,62 @@ function importFile(file){if(!file)return;
 
 function updateNavScroll(){const n=$('mainNavigation');if(!n)return;const back=document.querySelector('.nav-prev'),next=document.querySelector('.nav-next');if(back)back.disabled=n.scrollLeft<=3;if(next)next.disabled=n.scrollLeft+n.clientWidth>=n.scrollWidth-3;}
 function wire(){const nav=$('mainNavigation');if(nav){nav.addEventListener('scroll',updateNavScroll,{passive:true});window.addEventListener('resize',updateNavScroll);document.querySelector('.nav-prev')?.addEventListener('click',()=>nav.scrollBy({left:-230,behavior:'smooth'}));document.querySelector('.nav-next')?.addEventListener('click',()=>nav.scrollBy({left:230,behavior:'smooth'}));}document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>chooseView(b.dataset.view));$('query').addEventListener('input',e=>{S.query=e.target.value;renderAll(false)});$('clearQuery').onclick=()=>{S.query='';$('query').value='';renderAll()};$('insertAnd').onclick=()=>{$('query').value+='#';S.query=$('query').value;$('query').focus();renderAll()};$('insertOr').onclick=()=>{$('query').value+='|';S.query=$('query').focus();S.query=$('query').value;renderAll()};for(let key of ['category','proof','scope','sort'])$(key).onchange=e=>{S[key]=e.target.value;renderAll()};$('exact').onchange=e=>{S.exact=e.target.checked;renderAll()};$('advancedJoin').onchange=e=>{S.join=e.target.value;renderAll()};$('addCondition').onclick=()=>{S.advanced.push({field:'all',value:'',not:false,exact:false});renderAll()};$('resetAll').onclick=()=>{S.query='';S.category='all';S.proof='all';S.scope='all';S.advanced=[];S.exact=false;S.join='all';$('query').value='';$('category').value='all';$('proof').value='all';$('scope').value='all';$('exact').checked=false;renderAll()};$('importBtn').onclick=()=>$('fileImport').click();$('syncBtn').onclick=()=>$('syncImport').click();$('fileImport').onchange=e=>{importFile(e.target.files[0]);e.target.value=''};$('syncImport').onchange=e=>{importFile(e.target.files[0]);e.target.value=''};$('syncApprove').onchange=e=>{$('syncApply').disabled=!e.target.checked||!syncPending};$('syncApply').onclick=applyEditorSync;$('syncCancel').onclick=()=>{syncPending=null;$('syncDialog').close()};$('syncExportReport').onclick=exportSyncReport;$('exportSyncAudit').onclick=exportSyncReport;$('exportBackup').onclick=exportBackup;$('exportFullBackup').onclick=exportFullBackup;$('menuGroup').onchange=e=>{S.menuGroup=e.target.value;renderAll();};$('importExtensionBtn').onclick=()=>$('fileExtension').click();$('fileExtension').onchange=e=>{importFile(e.target.files[0]);e.target.value='';};$('exportBundle').onclick=()=>textDownload(JSON.stringify(bundle,null,2),'PMI_VIEWER_DATENPAKET_BACKUP.json','application/json;charset=utf-8');$('exportWorkingSource').onclick=exportWorkingSource;$('exportAudit').onclick=exportIntegrityAudit;$('exportReview').onclick=exportReview;$('printBtn').onclick=()=>window.print();document.querySelectorAll('.utility-menu .top-actions button').forEach(b=>b.addEventListener('click',()=>{document.querySelector('.utility-menu').open=false}));document.addEventListener('keydown',e=>{if(e.key==='Escape')document.querySelector('.utility-menu').open=false;if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();S.mobilePanel='list';S.view='faq';renderAll();$('query').focus();$('query').select()}})}
+function setupNetwork(){
+ const pane=$('weave'),grid=$('hits'),query=$('seek'),norm=t=>String(t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ß/g,'ss').replace(/[^a-z0-9]+/g,' ').trim();
+ let net,current=null,trail=[];
+ const title=k=>net.names[k]||k;
+ function row(k){
+  if(!Object.hasOwn(net.names,k))return;
+  let btn=document.createElement('button');btn.className='hit';btn.dataset.ref=k;
+  let sub=document.createElement('small');sub.textContent=k;btn.append(sub,document.createTextNode(title(k)));btn.onclick=()=>focusRef(k);grid.append(btn)
+ }
+ function results(){
+  current=null;trail=[];$('goRef').hidden=true;$('backRef').hidden=true;grid.replaceChildren();
+  let q=norm(query.value),hits=new Set();
+  if(!q){
+    hits.add(net.start);
+    for(const k of Object.keys(net.names))if(k.startsWith('Register/'))hits.add(k);
+    for(const k of net.related[net.start]||[])if(k.startsWith('FAQ-'))hits.add(k)
+  }else{
+    let words=q.split(' ');
+    for(let [s,v] of Object.entries(net.routes))if(words.every(w=>norm(s).includes(w)))v.forEach(x=>hits.add(x));
+    for(let k of Object.keys(net.names)){let n=norm(k+' '+title(k));if(words.every(w=>n.includes(w)))hits.add(k)}
+  }
+  $('netTitle').textContent=q?hits.size+' Treffer in Titeln und Einstiegen':'Einstiege · '+Object.keys(net.names).length.toLocaleString('de-DE')+' Einträge';
+  hits.forEach(row);grid.scrollTop=0
+ }
+ function focusRef(k,push=true){
+  if(!Object.hasOwn(net.related,k))return;
+  if(push&&current)trail.push(current);current=k;grid.replaceChildren();
+  $('goRef').hidden=['Kategorie','Register','Gruppe'].includes(k.split('/')[0]);$('backRef').hidden=false;
+  $('goRef').textContent=k.startsWith('TP-')&&k.includes('/')?'Teilprozess öffnen':'Im Navigator öffnen ↗';
+  $('netTitle').textContent=title(k)+' · '+net.related[k].length+' Verbindungen';
+  let src=net.menuSource?.[k];
+  if(src){let info=document.createElement('p');info.textContent=[src.archive,src.path,src.line?'Zeile '+src.line:''].filter(Boolean).join(' · ');grid.append(info)}
+  net.related[k].forEach(row);grid.scrollTop=0
+ }
+ $('backRef').onclick=()=>trail.length?focusRef(trail.pop(),false):results();
+ $('goRef').onclick=()=>{let k=current;pane.close();if(k.startsWith('FAQ-'))chooseFaq(k);else if(k.startsWith('TP-'))chooseProcess(k.split('/')[0]);else if(k.startsWith('GP-'))chooseFamily(k);else if(k.startsWith('Objekt/'))chooseNode(k.slice(7));else chooseMenu(k)};
+ query.oninput=results;$('closeNet').onclick=()=>pane.close();$('netHome').onclick=()=>{query.value='';results()};
+ $('netOpen').onclick=()=>{
+  net=menuData?.knowledgeNetwork;
+  if(!net||net.version!==bundle?.manifest?.knowledgeVersion){toast('Bitte ein privates Komplettpaket mit Wissensnetz über „JSON importieren“ laden.');return}
+  query.value='';$('netVersion').textContent='Lokal · '+net.version;results();pane.showModal();
+  const k=({menus:S.menuAction,processes:S.processListLevel==='parts'?S.processId:S.familyId,faq:S.faq,objects:'Objekt/'+S.node})[S.view];
+  if(k&&Object.hasOwn(net.related,k))focusRef(k)
+ };
+}
+function validateNetwork(e,b){
+ const net=e.knowledgeNetwork;if(!net)return;
+ const valid=k=>typeof k==='string'&&Object.hasOwn(net.names,k)&&Array.isArray(net.related[k]);
+ if(net.version!==b.manifest.knowledgeVersion||!net.names||!net.related||!net.routes||!valid(net.start))throw Error('Wissensnetz passt nicht zum Datenstand.');
+ const names=Object.keys(net.names);
+ if(names.length>100000||names.some(k=>!valid(k)||typeof net.names[k]!=='string'||net.related[k].some(v=>!valid(v)))||Object.values(net.routes).some(a=>!Array.isArray(a)||a.some(v=>!valid(v))))throw Error('Ungültige Verweise im Wissensnetz.');
+ const refs=new Map(names.map(k=>[k,new Set(net.related[k])]));
+ for(let k of names)for(let v of refs.get(k))if(!refs.get(v).has(k))throw Error('Rückverweis im Wissensnetz fehlt.');
+}
+setupNetwork();
+
 pwaStart().catch(e=>{console.error(e);$('criticalError').textContent='PWA konnte nicht gestartet werden: '+e.message;$('criticalError').classList.remove('hidden')})
 })();
 
